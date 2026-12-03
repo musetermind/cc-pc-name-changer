@@ -7,10 +7,14 @@ public static class PcRenamer
     /// computer name. Returns true on success. If the computer rename fails
     /// after the user rename succeeded, the user rename is rolled back.
     /// Shared by the immediate rename and the boot-time worker.
+    /// The sweep runs last, only after both renames succeeded — it rewrites
+    /// the old path out of shortcuts and registry values, and reports what
+    /// still references it. A sweep failure never fails the rename itself:
+    /// the junction at the old path covers whatever the sweep misses.
     /// </summary>
-    public static bool RenameEverywhere(LocalProfile target, string newName, string oldComputer, Action<string> log)
+    public static bool RenameEverywhere(LocalProfile target, string newName, string oldComputer, Action<string> log, bool createJunction = true)
     {
-        var userResult = ProfileRenamer.Rename(target, newName, log);
+        var userResult = ProfileRenamer.Rename(target, newName, log, createJunction);
         if (!userResult.Success) return false;
 
         if (string.Equals(oldComputer, newName, StringComparison.OrdinalIgnoreCase))
@@ -35,6 +39,15 @@ public static class PcRenamer
                     userResult.NewPath!, userResult.OldPath!, userResult.BackupPath, log);
                 return false;
             }
+        }
+
+        try
+        {
+            PathSweep.Sweep(userResult.OldPath!, userResult.NewPath!, userResult.NewPath!, log);
+        }
+        catch (Exception ex)
+        {
+            log("Sweep note: the sweep did not finish: " + ex.Message + " The link at the old path covers the rest.");
         }
 
         log($"Done. The PC name is now '{newName}' — user account, profile folder, registry and computer name.");

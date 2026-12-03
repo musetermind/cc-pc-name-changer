@@ -1,5 +1,36 @@
 # Changelog
 
+## 1.2.0 — hardcoded paths covered
+
+Renaming the folder used to break every app that stored the absolute
+old path (`C:\Users\Old Name`) in its own settings. Two layers now
+cover it.
+
+**The link (on by default).** After the rename, a directory junction
+is left at the old folder path pointing to the new folder
+(`C:\Users\Old` → `C:\Users\New`), so every old saved path keeps
+resolving. A checkbox turns it off when the old path must disappear
+completely. The link is created after the rename is verified, so the
+"old folder is still there" check is not confused by it, and it is
+removed first if the rename is ever rolled back.
+
+**The sweep.** After the rename, shortcut targets (and working
+directory, arguments and icon location) and registry string values
+under the account that contain the old path are rewritten to the new
+path, and the log reports what still references the old path. The
+registry hive is loaded from NTUSER.DAT into a temp key and unloaded
+again no matter what, so a loaded hive is never left behind. The sweep
+never fails the rename — the link covers whatever it misses.
+
+**What is never rewritten.** Python virtual environments are detected
+(by pyvenv.cfg) and reported, never rewritten — a venv is not
+relocatable, so it needs to be recreated under the new name. Config
+files are never rewritten (binary/encoding risk) — the link covers
+them.
+
+Also: the wording is now "we" throughout, with no "you"/"your" in the
+how-to or the window.
+
 ## 1.1.3 — final
 
 The window now sizes itself to its content, so it fits without scrolling

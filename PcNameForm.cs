@@ -8,6 +8,7 @@ public sealed class PcNameForm : Form
     private readonly ComboBox _accountBox = new() { DropDownStyle = ComboBoxStyle.DropDownList, Visible = false };
     private readonly RadioButton _rebootModeRadio = new();
     private readonly RadioButton _immediateModeRadio = new();
+    private readonly CheckBox _junctionBox = new() { Checked = true };
     private readonly TextBox _nameBox = new();
     private readonly Button _changeButton = new() { Text = "Schedule rename" };
     private readonly Button _rebootButton = new() { Text = "Reboot now", Enabled = false };
@@ -41,7 +42,7 @@ public sealed class PcNameForm : Form
 
         var descLabel = new Label
         {
-            Text = "This app will change your PC name both internally and externally without creating a new user account.",
+            Text = "This app changes the PC name both internally and externally without creating a new user account.",
             AutoSize = true,
             MaximumSize = new Size(ContentWidth, 0),
             Margin = new Padding(0, 0, 0, 8),
@@ -58,7 +59,7 @@ public sealed class PcNameForm : Form
         _accountBox.Margin = new Padding(0, 0, 0, 8);
         _accountBox.SelectedIndexChanged += (_, _) => { OnAccountSelected(); UpdateButtonState(); };
 
-        _rebootModeRadio.Text = "Reboot mode (default) — rename at next startup, works on your own account";
+        _rebootModeRadio.Text = "Reboot mode (default) — rename at next startup, works on the current account";
         _rebootModeRadio.AutoSize = true;
         _rebootModeRadio.MaximumSize = new Size(ContentWidth, 0);
         _rebootModeRadio.Margin = new Padding(0, 0, 0, 4);
@@ -70,9 +71,14 @@ public sealed class PcNameForm : Form
         _immediateModeRadio.Margin = new Padding(0, 0, 0, 8);
         _immediateModeRadio.CheckedChanged += (_, _) => UpdateButtonState();
 
+        _junctionBox.Text = "Keep the old folder path working (recommended) — leaves a link at the old folder pointing to the new one, so apps with the old path saved keep working";
+        _junctionBox.AutoSize = true;
+        _junctionBox.MaximumSize = new Size(ContentWidth, 0);
+        _junctionBox.Margin = new Padding(0, 0, 0, 8);
+
         var promptLabel = new Label
         {
-            Text = "Enter your desire name for your PC.",
+            Text = "Enter the desired name for the PC.",
             AutoSize = true,
             MaximumSize = new Size(ContentWidth, 0),
             Margin = new Padding(0, 0, 0, 4),
@@ -113,7 +119,7 @@ public sealed class PcNameForm : Form
         _panel.Controls.AddRange(new Control[]
         {
             descLabel, _nowLabel, _accountLabel, _accountBox,
-            _rebootModeRadio, _immediateModeRadio,
+            _rebootModeRadio, _immediateModeRadio, _junctionBox,
             promptLabel, _nameBox, hint, buttonsPanel, _logBox, _statusLabel,
         });
 
@@ -152,7 +158,7 @@ public sealed class PcNameForm : Form
                 var target = SelectedProfile();
                 if (!_rebootModeRadio.Checked && target is not null && target.IsCurrentUser)
                 {
-                    _statusLabel.Text = "Rename now needs a different admin account — switch to Reboot mode to rename your own account.";
+                    _statusLabel.Text = "Rename now needs a different admin account — switch to Reboot mode to rename the current account.";
                 }
                 else if (!_rebootModeRadio.Checked && target is not null && ProfileRenamer.IsProfileLoaded(target.Sid))
                 {
@@ -331,14 +337,14 @@ public sealed class PcNameForm : Form
             $"User: {target.AccountName} -> {newName}\n" +
             $"Folder: {target.ProfilePath}\n    -> {newPath}\n" +
             $"Computer: {oldComputer} -> {newName}\n\n" +
-            "Your files stay where they are — nothing is moved to a new account.\n" +
+            "Files stay where they are — nothing is moved to a new account.\n" +
             "A restart is needed to apply the new computer name.",
             "Confirm", MessageBoxButtons.OKCancel, MessageBoxIcon.Question);
         if (confirm != DialogResult.OK) return;
 
         SetRunning(true);
         Log("----");
-        var ok = await Task.Run(() => PcRenamer.RenameEverywhere(target, newName, oldComputer, Log));
+        var ok = await Task.Run(() => PcRenamer.RenameEverywhere(target, newName, oldComputer, Log, _junctionBox.Checked));
         SetRunning(false);
         if (ok)
         {
@@ -364,14 +370,14 @@ public sealed class PcNameForm : Form
             $"User: {target.AccountName} -> {newName}\n" +
             $"Folder: {target.ProfilePath}\n    -> {newPath}\n" +
             $"Computer: {oldComputer} -> {newName}\n\n" +
-            "The PC reboots. At startup the rename runs as SYSTEM, then the PC reboots once more so the new computer name applies. Your files stay where they are.\n\n" +
-            "If Windows signs you back in automatically after the restart, the rename logs that session off first so the profile is free — save your work before rebooting.",
+            "The PC reboots. At startup the rename runs as SYSTEM, then the PC reboots once more so the new computer name applies. Files stay where they are.\n\n" +
+            "If Windows signs the account back in automatically after the restart, the rename logs that session off first so the profile is free — save work before rebooting.",
             "Schedule rename", MessageBoxButtons.OKCancel, MessageBoxIcon.Question);
         if (confirm != DialogResult.OK) return;
 
         SetRunning(true);
         Log("----");
-        var job = new BootRenamer.RebootJob(target.Sid, newName, oldComputer, DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss"));
+        var job = new BootRenamer.RebootJob(target.Sid, newName, oldComputer, DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss"), _junctionBox.Checked);
         var ok = await Task.Run(() => BootRenamer.Schedule(job, Log));
         SetRunning(false);
         if (!ok)
@@ -381,14 +387,14 @@ public sealed class PcNameForm : Form
         }
         Log($"Scheduled. Task '{BootRenamer.TaskName}' will run at the next startup.");
         MessageBox.Show(
-            $"Scheduled. The rename to '{newName}' will run at the next startup.\n\nPress 'Reboot now' (or reboot the PC yourself) to apply it.",
+            $"Scheduled. The rename to '{newName}' will run at the next startup.\n\nPress 'Reboot now' (or reboot the PC) to apply it.",
             "Scheduled", MessageBoxButtons.OK, MessageBoxIcon.Information);
     }
 
     private void OnRebootNow()
     {
         var confirm = MessageBox.Show(
-            "Reboot now? At startup the scheduled rename runs as SYSTEM, then the PC reboots once more to apply the new computer name. Save your work first.",
+            "Reboot now? At startup the scheduled rename runs as SYSTEM, then the PC reboots once more to apply the new computer name. Save work first.",
             "Reboot now", MessageBoxButtons.OKCancel, MessageBoxIcon.Question);
         if (confirm != DialogResult.OK) return;
         ComputerRenamer.RestartComputer();

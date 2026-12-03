@@ -166,6 +166,53 @@ public static class ProfileRenamer
         return true;
     }
 
+    /// <summary>
+    /// Creates a directory junction at <paramref name="linkPath"/> pointing at
+    /// <paramref name="targetPath"/> (mklink /J). The link makes the old path
+    /// keep resolving after the folder moved, so apps that stored the absolute
+    /// old path keep working. Returns true on success. Not fatal when it fails
+    /// — the rename itself is already done.
+    /// </summary>
+    private static bool CreateJunction(string linkPath, string targetPath, Action<string> log)
+    {
+        var (code, output) = RunProcess("cmd.exe",
+            new[] { "/c", "mklink", "/J", linkPath, targetPath }, log);
+        if (code != 0)
+        {
+            log($"WARNING: could not create the link at '{linkPath}' — old saved paths will not resolve. {output}");
+            return false;
+        }
+        log($"Link created: '{linkPath}' -> '{targetPath}'. Old saved paths keep working.");
+        return true;
+    }
+
+    /// <summary>True when the path is a reparse point (a junction or symlink).</summary>
+    private static bool IsReparsePoint(string path)
+    {
+        try
+        {
+            if (!Directory.Exists(path) && !File.Exists(path)) return false;
+            var attr = File.GetAttributes(path);
+            return (attr & FileAttributes.ReparsePoint) != 0;
+        }
+        catch { return false; }
+    }
+
+    /// <summary>
+    /// Deletes a junction at <paramref name="linkPath"/> (the link itself,
+    /// never the folder it points at). Best effort — used before moving a
+    /// folder back during a rollback.
+    /// </summary>
+    private static void DeleteJunction(string linkPath, Action<string> log)
+    {
+        if (!IsReparsePoint(linkPath)) return;
+        var (code, _) = RunProcess("cmd.exe", new[] { "/c", "rmdir", linkPath }, log);
+        if (code != 0)
+            log($"WARNING: could not remove the link at '{linkPath}'.");
+        else
+            log($"Link removed: '{linkPath}'.");
+    }
+
     public static string BackupProfileListKey(string sid, Action<string> log)
     {
         var stamp = DateTime.Now.ToString("yyyyMMdd-HHmmss");
@@ -198,6 +245,8 @@ public static class ProfileRenamer
         {
             try { RestoreRegistryBackup(backupPath, log); } catch { /* best effort */ }
         }
+        // Remove the link at the old path first, or the folder cannot move back.
+        DeleteJunction(originalPath, log);
         if (Directory.Exists(currentPath) && !Directory.Exists(originalPath))
         {
             try { Directory.Move(currentPath, originalPath); log("Folder moved back."); }
@@ -211,7 +260,7 @@ public static class ProfileRenamer
     }
 
     /// <summary>Runs the full rename: account, folder, registry, then verify. Rolls back on failure.</summary>
-    public static RenameResult Rename(LocalProfile target, string newName, Action<string> log)
+    public static RenameResult Rename(LocalProfile target, string newName, Action<string> log, bool createJunction = true)
     {
         // Re-read the live state — the account list may have changed since the UI loaded.
         var all = GetLocalProfiles();
@@ -222,7 +271,7 @@ public static class ProfileRenamer
         if (validationError is not null)
             return Fail("Validation failed: " + validationError, log);
         if (fresh.IsCurrentUser)
-            return Fail("You are running as this account. Run the tool from a different admin account.", log);
+            return Fail("The tool is running as this account. Run it from a different admin account.", log);
         if (IsProfileLoaded(fresh.Sid))
             return Fail("The profile is still loaded — the account is logged in somewhere. Log it out fully first.", log);
 
@@ -293,6 +342,13 @@ public static class ProfileRenamer
                     RenameAccount(newName, oldName, log);
                 });
 
+            // 5. Leave a link at the old path (the safety net for hardcoded
+            // paths). Created after verify, so the "old folder is still
+            // there" check is not confused by the link. Not fatal when it
+            // fails — the rename itself is already done.
+            if (createJunction)
+                CreateJunction(oldPath, newPath, log);
+
             log($"Done. Log out and log in as '{newName}' to check the desktop and files.");
             return new RenameResult
             {
@@ -314,6 +370,7 @@ public static class ProfileRenamer
                 {
                     try { RestoreRegistryBackup(backupPath, log); } catch { /* best effort */ }
                 }
+                DeleteJunction(oldPath, log);
                 if (folderMoved && Directory.Exists(newPath) && !Directory.Exists(oldPath))
                 {
                     try { Directory.Move(newPath, oldPath); } catch { /* best effort */ }

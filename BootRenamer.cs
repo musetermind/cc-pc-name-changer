@@ -26,7 +26,7 @@ public static class BootRenamer
     public static string LogPath => Path.Combine(DataDir, "boot-rename.log");
     public static string ExeCopyPath => Path.Combine(DataDir, "CCPCNameChanger.exe");
 
-    public sealed record RebootJob(string Sid, string NewName, string OldComputerName, string ScheduledAt);
+    public sealed record RebootJob(string Sid, string NewName, string OldComputerName, string ScheduledAt, bool CreateJunction = true);
 
     public static void SaveJob(RebootJob job)
     {
@@ -217,7 +217,7 @@ public static class BootRenamer
                 return;
             }
 
-            var ok = PcRenamer.RenameEverywhere(target, job.NewName, job.OldComputerName, log);
+            var ok = PcRenamer.RenameEverywhere(target, job.NewName, job.OldComputerName, log, job.CreateJunction);
             if (!ok)
             {
                 log("FAILED: the rename did not complete. The job file and log are kept for diagnosis.");

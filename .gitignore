@@ -3,6 +3,7 @@ bin/
 obj/
 publish/
 *.exe
+*.zip
 *.user
 *.suo
 .vs/
