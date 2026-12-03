@@ -31,17 +31,17 @@ There are two modes. **Reboot mode is the default.**
 
 **Reboot mode (default)** — rename your own account, mid-usage, with
 your files on the PC:
-1. Run the exe (it asks for elevation via UAC) — you can be logged in
-   as the account you want to rename.
+1. Run the exe (it asks for elevation via UAC) — log in as the account
+   to rename.
 2. Pick the account, type the desired name and press **Schedule rename**.
 3. Press **Reboot now** (or reboot the PC yourself). At startup the
    rename runs as SYSTEM, then the PC reboots once more so the new
    computer name applies. Log in with the new name — the desktop and
-   files are intact. If Windows signs you back in automatically after
-   the restart, the rename logs that session off first so the profile
-   is free — save your work before rebooting.
-4. To change your mind before rebooting, press **Cancel** (removes the
-   scheduled rename).
+   files are intact. If Windows signs the account back in automatically
+   after the restart, the rename logs that session off first so the
+   profile is free — save work before rebooting.
+4. To undo a scheduled rename before rebooting, press **Cancel** (removes
+   the scheduled rename).
 
 **Rename now** — rename immediately, from a different admin account:
 1. Log in as an admin account that is NOT the one being renamed
@@ -50,7 +50,7 @@ your files on the PC:
 3. Run the exe, pick the account, type the desired name and press
    **Change name**.
 4. Restart when asked — the restart applies the new computer name and
-   lets you log in with the new account name.
+   the login uses the new account name.
 
 The name must be 1–15 characters, letters, numbers and hyphens only, no
 spaces — that is the computer-name limit, and it also satisfies the
