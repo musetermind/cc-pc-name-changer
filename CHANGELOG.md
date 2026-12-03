@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.2.1 — app icon
+
+The app now has its own icon: a bold red CC on a dark rounded square.
+It shows in Explorer, the taskbar and the UAC prompt. Nothing else
+changed from 1.2.0.
+
 ## 1.2.0 — hardcoded paths covered
 
 Renaming the folder used to break every app that stored the absolute
